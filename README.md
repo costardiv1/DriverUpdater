@@ -29,12 +29,10 @@ Baixe o **`DriverUpdater.exe`** na página de [Releases](https://github.com/cost
 
 ### Publicar uma versão nova
 
-O GitHub Actions compila num Windows, roda os testes e cria a Release sozinho quando uma tag `v*` é enviada:
+O GitHub Actions compila num Windows, roda os testes e cria a Release com o .exe. Dá para disparar de dois jeitos:
 
-```powershell
-git tag v0.3.0
-git push origin v0.3.0
-```
+- **Pelo site:** aba **Actions** → **Build** → **Run workflow**, digite a versão (ex.: `v0.3.0`) e confirme.
+- **Por tag:** `git tag v0.3.0` e `git push origin v0.3.0`.
 
 Cada push na `main` também gera o .exe como *artifact* na aba **Actions** (útil para testar antes de lançar).
 
