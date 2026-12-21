@@ -33,7 +33,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(SearchUpdatesCommand),
-        nameof(InstallSelectedCommand), nameof(RestoreBackupCommand), nameof(CancelCommand))]
+        nameof(InstallSelectedCommand), nameof(InstallAllCommand), nameof(BackupNowCommand),
+        nameof(RestoreBackupCommand), nameof(CancelCommand))]
     private bool _isBusy;
 
     [ObservableProperty] private string _statusText = "Pronto.";
@@ -49,9 +50,6 @@ public sealed partial class MainViewModel : ObservableObject
         Drivers.Count == 0 ? "Nenhum escaneamento feito ainda."
         : $"{Drivers.Count} drivers · {Drivers.Count(d => d.AgeInYears > 3)} com mais de 3 anos · {Drivers.Count(d => !d.IsSigned)} não assinados";
 
-    public string ProblemsTabHeader =>
-        ProblemDevices.Count(d => !d.IsDisabled) is var n and > 0 ? $"Dispositivos com problema ({n})" : "Dispositivos com problema";
-
     public string ProblemsSummary
     {
         get
@@ -59,7 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
             int driver = ProblemDevices.Count(d => d.IsDriverProblem);
             int disabled = ProblemDevices.Count(d => d.IsDisabled);
             int other = ProblemDevices.Count - driver - disabled;
-            if (ProblemDevices.Count == 0) return "Nenhum dispositivo com problema. 👍";
+            if (ProblemDevices.Count == 0) return "Nenhum dispositivo com problema.";
             return $"{driver} com problema de driver · {other} com outro problema · {disabled} desativado(s)";
         }
     }
@@ -68,9 +66,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public MainViewModel()
     {
+        WireOverview();
         ProblemDevices.CollectionChanged += (_, _) =>
         {
-            OnPropertyChanged(nameof(ProblemsTabHeader));
             OnPropertyChanged(nameof(ProblemsSummary));
             OnPropertyChanged(nameof(HasProblemDevices));
         };
@@ -129,36 +127,35 @@ public sealed partial class MainViewModel : ObservableObject
             int unresolved = ProblemDevices.Count(p => p.IsDriverProblem && found.All(u => u.FixesProblemDevice != p));
             if (unresolved > 0)
                 AddLog($"{unresolved} dispositivo(s) com problema sem driver no Windows Update: veja a aba \"Dispositivos com problema\".");
-            InstallSelectedCommand.NotifyCanExecuteChanged();
+            HasSearched = true;
 
             AddLog(found.Count == 0
                 ? "Nenhuma atualização de driver disponível no Windows Update."
                 : $"{found.Count} atualização(ões) de driver disponível(is).");
             StatusText = found.Count == 0 ? "Seus drivers estão em dia (segundo o Windows Update)." : $"{found.Count} atualização(ões) encontrada(s).";
-            SelectedTab = 2;
+            if (found.Count > 0) SelectedTab = Page.Updates;
         });
     }
 
-    private bool CanInstall() => !IsBusy && Updates.Count > 0;
+    private bool CanInstall() => !IsBusy && SelectedCount > 0;
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private async Task InstallSelectedAsync()
     {
         var selected = Updates.Where(u => u.IsSelected).Select(u => u.Update).ToList();
-        if (selected.Count == 0)
-        {
-            MessageBox.Show("Marque pelo menos uma atualização.", "Driver Updater");
+        var question = selected.Count == 1 ? "Instalar 1 atualização?" : $"Instalar {selected.Count} atualizações?";
+        if (!Dialog.Confirm(question,
+                CreateSafetyNet
+                    ? "Antes, o programa cria um ponto de restauração e um backup dos drivers atuais."
+                    : "O ponto de restauração e o backup estão desligados. Se um driver der problema, não haverá cópia para voltar atrás.",
+                "Instalar"))
             return;
-        }
 
-        var confirm = MessageBox.Show(
-            $"Instalar {selected.Count} atualização(ões) de driver?" +
-            (CreateSafetyNet ? "\n\nAntes será criado um ponto de restauração e um backup dos drivers atuais." : "\n\nATENÇÃO: sem ponto de restauração nem backup."),
-            "Confirmar instalação", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes) return;
-
+        var items = Updates.Where(u => u.IsSelected).ToList();
+        SelectedTab = Page.Updates;
         await RunBusyAsync("Preparando instalação...", async ct =>
         {
+            BeginInstallProgress(items);
             string? backupFolder = null;
             if (CreateSafetyNet)
             {
@@ -169,24 +166,20 @@ public sealed partial class MainViewModel : ObservableObject
                 StatusText = "Fazendo backup dos drivers atuais...";
                 try
                 {
-                    backupFolder = await _backup.ExportAllAsync(ct);
+                    backupFolder = await _backup.ExportAllAsync(BackupProgress(), ct);
                     AddLog($"Backup salvo em {backupFolder}");
                     ReloadBackups();
                 }
                 catch (Exception ex)
                 {
                     AddLog($"Falha no backup: {ex.Message}");
-                    if (MessageBox.Show($"O backup falhou:\n{ex.Message}\n\nContinuar mesmo assim?", "Backup",
-                            MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-                        return;
+                    if (!Dialog.Confirm("O backup falhou", ex.Message, "Continuar sem backup")) return;
                 }
 
-                if (!ok && MessageBox.Show("Não foi possível criar o ponto de restauração. Continuar mesmo assim?", "Ponto de restauração",
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-                    return;
+                if (!ok && !Dialog.Confirm("Ponto de restauração não criado", msg, "Continuar sem ele")) return;
             }
 
-            var progress = new Progress<string>(m => { StatusText = m; AddLog(m); });
+            var progress = new Progress<InstallProgress>(OnInstallProgress);
             var results = await _windowsUpdate.InstallAsync(selected, progress, ct);
 
             await _history.AppendAsync(results.Select(r => new HistoryEntry
@@ -207,11 +200,11 @@ public sealed partial class MainViewModel : ObservableObject
             int ok2 = results.Count(r => r.Outcome is InstallOutcome.Succeeded or InstallOutcome.SucceededWithErrors);
             bool reboot = results.Any(r => r.RebootRequired);
             StatusText = $"{ok2} de {results.Count} instalada(s) com sucesso.";
-            SelectedTab = 3;
+            SelectedTab = Page.History;
 
-            MessageBox.Show(StatusText + (reboot ? "\n\nÉ preciso reiniciar o computador para concluir." : ""),
-                "Instalação concluída", MessageBoxButton.OK,
-                ok2 == results.Count ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            Dialog.Info(ok2 == results.Count ? "Instalação concluída" : "Algumas instalações falharam",
+                StatusText + (reboot ? " Reinicie o computador para concluir." : "") +
+                (ok2 == results.Count ? "" : " Veja o motivo no histórico."));
 
             // Remove da lista o que foi instalado e atualiza o inventário.
             foreach (var item in Updates.Where(u => results.Any(r => r.Update == u.Update && r.Outcome == InstallOutcome.Succeeded)).ToList())
@@ -231,6 +224,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var d in drivers) Drivers.Add(d);
         ProblemDevices.Clear();
         foreach (var p in problems) ProblemDevices.Add(p);
+        LastScan = DateTime.Now;
     }
 
     [RelayCommand]
@@ -252,8 +246,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task RestoreBackupAsync()
     {
         if (SelectedBackup is not { } folder) return;
-        if (MessageBox.Show($"Reinstalar todos os drivers do backup?\n\n{folder}", "Restaurar backup",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!Dialog.Confirm("Restaurar este backup?", $"Todos os drivers desta pasta serão reinstalados:\n{folder}", "Restaurar"))
             return;
 
         await RunBusyAsync("Restaurando drivers do backup...", async ct =>
@@ -261,7 +254,7 @@ public sealed partial class MainViewModel : ObservableObject
             var output = await _backup.RestoreAsync(folder, ct);
             AddLog(output.Trim());
             StatusText = "Restauração concluída. Reinicie o computador se algum dispositivo não funcionar.";
-            MessageBox.Show(StatusText, "Restaurar backup");
+            Dialog.Info("Backup restaurado", StatusText);
         });
     }
 
@@ -277,7 +270,8 @@ public sealed partial class MainViewModel : ObservableObject
     private void Cancel()
     {
         _cts?.Cancel();
-        AddLog("Cancelamento solicitado (a operação atual termina antes de parar).");
+        StatusText = "Cancelando. O passo atual precisa terminar primeiro.";
+        AddLog(StatusText);
     }
 
     [RelayCommand]
@@ -291,6 +285,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         IsBusy = true;
         StatusText = status;
+        StartClock();
         _cts = new CancellationTokenSource();
         try
         {
@@ -305,13 +300,14 @@ public sealed partial class MainViewModel : ObservableObject
         {
             StatusText = "Erro: " + ex.Message;
             AddLog(StatusText);
-            MessageBox.Show(ex.Message, "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            Dialog.Info("Algo deu errado", ex.Message);
         }
         finally
         {
             _cts.Dispose();
             _cts = null;
             IsBusy = false;
+            EndInstallProgress();
             InstallSelectedCommand.NotifyCanExecuteChanged();
         }
     }

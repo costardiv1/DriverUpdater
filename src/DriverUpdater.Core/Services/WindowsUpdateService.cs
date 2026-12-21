@@ -53,74 +53,154 @@ public sealed class WindowsUpdateService
             return list;
         });
 
-    /// <summary>Baixa e instala as atualizações, uma por vez, reportando o progresso.</summary>
+    /// <summary>Baixa e instala as atualizações, uma por vez, informando o andamento de cada uma.</summary>
     public Task<IReadOnlyList<InstallResult>> InstallAsync(
-        IReadOnlyList<DriverUpdate> toInstall, IProgress<string>? progress = null, CancellationToken ct = default) =>
+        IReadOnlyList<DriverUpdate> toInstall, IProgress<InstallProgress>? progress = null, CancellationToken ct = default) =>
         RunStaAsync<IReadOnlyList<InstallResult>>(() =>
         {
             dynamic session = CreateCom("Microsoft.Update.Session");
             session.ClientApplicationID = ClientId;
             dynamic searcher = session.CreateUpdateSearcher();
             searcher.ServerSelection = ServerSelectionWindowsUpdate;
-            searcher.Online = true;
-            var results = new List<InstallResult>();
 
+            var results = new List<InstallResult>();
             foreach (var update in toInstall)
             {
-                if (ct.IsCancellationRequested)
-                {
-                    results.Add(new InstallResult(update, InstallOutcome.Aborted, false, "Cancelado pelo usuário"));
-                    continue;
-                }
-
+                InstallResult result;
                 try
                 {
-                    // Objetos COM não podem atravessar threads STA, então procuramos a atualização de novo pelo ID.
-                    progress?.Report($"Localizando: {update.Title}");
-                    dynamic found = searcher.Search($"UpdateID='{update.UpdateId}'").Updates;
-                    if ((int)found.Count == 0)
-                    {
-                        results.Add(new InstallResult(update, InstallOutcome.Failed, false, "Atualização não está mais disponível"));
-                        continue;
-                    }
-                    dynamic u = found[0];
-                    if (!(bool)u.EulaAccepted) u.AcceptEula();
-
-                    dynamic coll = CreateCom("Microsoft.Update.UpdateColl");
-                    coll.Add(u);
-
-                    progress?.Report($"Baixando: {update.Title}");
-                    dynamic downloader = session.CreateUpdateDownloader();
-                    downloader.Updates = coll;
-                    dynamic dl = downloader.Download();
-                    var dlOutcome = MapResultCode((int)dl.ResultCode);
-                    if (dlOutcome is InstallOutcome.Failed or InstallOutcome.Aborted)
-                    {
-                        results.Add(new InstallResult(update, dlOutcome, false, $"Falha no download (código {(int)dl.ResultCode})"));
-                        continue;
-                    }
-
-                    progress?.Report($"Instalando: {update.Title}");
-                    dynamic installer = session.CreateUpdateInstaller();
-                    installer.Updates = coll;
-                    dynamic ir = installer.Install();
-
-                    var outcome = MapResultCode((int)ir.ResultCode);
-                    bool reboot = (bool)ir.RebootRequired;
-                    results.Add(new InstallResult(update, outcome, reboot,
-                        outcome == InstallOutcome.Failed ? $"HRESULT 0x{(int)ir.GetUpdateResult(0).HResult:X8}" : null));
+                    result = ct.IsCancellationRequested
+                        ? new InstallResult(update, InstallOutcome.Aborted, false, "Cancelado pelo usuário")
+                        : InstallOne(session, searcher, update, progress, ct);
                 }
                 catch (COMException ex)
                 {
-                    results.Add(new InstallResult(update, InstallOutcome.Failed, false, $"{ex.Message} (0x{ex.HResult:X8})"));
+                    result = new InstallResult(update, InstallOutcome.Failed, false, $"{ex.Message} (0x{ex.HResult:X8})");
                 }
                 catch (Exception ex)
                 {
-                    results.Add(new InstallResult(update, InstallOutcome.Failed, false, ex.Message));
+                    result = new InstallResult(update, InstallOutcome.Failed, false, ex.Message);
                 }
+                results.Add(result);
+                progress?.Report(new InstallProgress(update, InstallStage.Finished) { Result = result });
             }
             return results;
         });
+
+    private static InstallResult InstallOne(dynamic session, dynamic searcher, DriverUpdate update,
+        IProgress<InstallProgress>? progress, CancellationToken ct)
+    {
+        progress?.Report(new InstallProgress(update, InstallStage.Locating));
+        object? found = Locate(searcher, update.UpdateId);
+        if (found is null)
+            return new InstallResult(update, InstallOutcome.Failed, false, "Atualização não está mais disponível");
+        dynamic u = found;
+        if (!(bool)u.EulaAccepted) u.AcceptEula();
+
+        dynamic coll = CreateCom("Microsoft.Update.UpdateColl");
+        coll.Add(u);
+
+        progress?.Report(new InstallProgress(update, InstallStage.Downloading) { BytesTotal = update.DownloadSizeBytes });
+        dynamic downloader = session.CreateUpdateDownloader();
+        downloader.Updates = coll;
+        dynamic download = Download(downloader, update, progress, ct);
+        InstallOutcome downloaded = MapResultCode((int)download.ResultCode);
+        if (downloaded is InstallOutcome.Failed or InstallOutcome.Aborted)
+            return new InstallResult(update, downloaded, false,
+                downloaded == InstallOutcome.Aborted ? "Cancelado pelo usuário" : $"Falha no download (0x{(int)download.HResult:X8})");
+        if (ct.IsCancellationRequested)
+            return new InstallResult(update, InstallOutcome.Aborted, false, "Cancelado pelo usuário");
+
+        progress?.Report(new InstallProgress(update, InstallStage.Installing));
+        dynamic installer = session.CreateUpdateInstaller();
+        installer.Updates = coll;
+        dynamic installed = Install(installer, update, progress);
+        InstallOutcome outcome = MapResultCode((int)installed.ResultCode);
+        return new InstallResult(update, outcome, (bool)installed.RebootRequired,
+            outcome == InstallOutcome.Failed ? $"HRESULT 0x{(int)installed.GetUpdateResult(0).HResult:X8}" : null);
+    }
+
+    /// <summary>
+    /// Objetos COM não podem atravessar threads STA, então procuramos a atualização de novo pelo ID.
+    /// O resultado da busca anterior fica em cache no Windows, por isso tentamos primeiro sem internet, que é bem mais rápido.
+    /// </summary>
+    private static object? Locate(dynamic searcher, string updateId)
+    {
+        foreach (bool online in new[] { false, true })
+        {
+            try
+            {
+                searcher.Online = online;
+                dynamic updates = searcher.Search($"UpdateID='{updateId}'").Updates;
+                if ((int)updates.Count > 0) return updates[0];
+            }
+            catch (COMException) when (!online) { /* sem cache: tenta pela internet */ }
+        }
+        return null;
+    }
+
+    private static object Download(dynamic downloader, DriverUpdate update, IProgress<InstallProgress>? progress, CancellationToken ct)
+    {
+        dynamic job;
+        try { job = BeginDownload(downloader); }
+        catch (Exception) { return downloader.Download(); } // sem andamento, mas ainda funciona
+
+        bool aborting = false;
+        while (!(bool)job.IsCompleted)
+        {
+            if (ct.IsCancellationRequested && !aborting) { job.RequestAbort(); aborting = true; }
+            var now = TryGet<InstallProgress>(() =>
+            {
+                dynamic p = job.GetProgress();
+                long total = Convert.ToInt64(p.TotalBytesToDownload);
+                return new InstallProgress(update, InstallStage.Downloading)
+                {
+                    Percent = (int)p.PercentComplete,
+                    BytesDone = Convert.ToInt64(p.TotalBytesDownloaded),
+                    BytesTotal = total > 0 ? total : update.DownloadSizeBytes,
+                };
+            });
+            if (now is not null) progress?.Report(now);
+            Wait();
+        }
+        return downloader.EndDownload(job);
+    }
+
+    /// <summary>A instalação de um driver nunca é interrompida no meio: cancelar vale a partir do próximo.</summary>
+    private static object Install(dynamic installer, DriverUpdate update, IProgress<InstallProgress>? progress)
+    {
+        dynamic job;
+        try { job = BeginInstall(installer); }
+        catch (Exception) { return installer.Install(); }
+
+        while (!(bool)job.IsCompleted)
+        {
+            int percent = TryGet<int>(() => (int)job.GetProgress().PercentComplete);
+            progress?.Report(new InstallProgress(update, InstallStage.Installing) { Percent = percent > 0 ? percent : null });
+            Wait();
+        }
+        return installer.EndInstall(job);
+    }
+
+    internal static object BeginDownload(object downloader) => Begin(downloader, "BeginDownload");
+    internal static object BeginInstall(object installer) => Begin(installer, "BeginInstall");
+
+    private static object Begin(object target, string method)
+    {
+        var callbacks = new WuaCallbacks();
+        try
+        {
+            return target.GetType().InvokeMember(method, System.Reflection.BindingFlags.InvokeMethod, null, target,
+                [new UnknownWrapper(callbacks), new UnknownWrapper(callbacks), "DriverUpdater"])!;
+        }
+        catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
+        {
+            throw ex.InnerException;
+        }
+    }
+
+    /// <summary>Join, ao contrário de Sleep, continua atendendo chamadas COM na thread STA.</summary>
+    private static void Wait() => Thread.CurrentThread.Join(250);
 
     /// <summary>Tenta associar a atualização a um dispositivo instalado: primeiro por Hardware ID, depois por nome.</summary>
     internal static InstalledDriver? FindMatch(DriverUpdate update, IReadOnlyList<InstalledDriver> installed)
@@ -140,8 +220,9 @@ public sealed class WindowsUpdateService
     }
 
     /// <summary>
-    /// Procura um dispositivo com problema que a atualização resolva. Compara o Hardware ID da atualização
-    /// com todos os Hardware IDs e Compatible IDs do dispositivo (o Windows usa os dois para escolher o driver).
+    /// Procura um dispositivo com problema que a atualização resolva. O dispositivo já lista todos os IDs que aceita,
+    /// do mais específico ao mais genérico, então o ID precisa ser igual a um deles. Comparar por prefixo aqui faria
+    /// o ID genérico PCI\VEN_8086 casar com qualquer driver da Intel.
     /// </summary>
     internal static ProblemDevice? FindProblemMatch(DriverUpdate update, IReadOnlyList<ProblemDevice> devices)
     {
@@ -149,7 +230,7 @@ public sealed class WindowsUpdateService
         return devices
             .Where(d => !d.IsDisabled)
             .FirstOrDefault(d => d.HardwareIds.Concat(d.CompatibleIds)
-                .Any(id => HardwareIdMatches(id, update.DriverHardwareId)));
+                .Contains(update.DriverHardwareId, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>IDs iguais, ou um é a versão menos específica do outro (PCI\VEN_8086&amp;DEV_A0F0 x PCI\VEN_8086&amp;DEV_A0F0&amp;SUBSYS_...).</summary>
@@ -157,13 +238,17 @@ public sealed class WindowsUpdateService
     {
         if (string.IsNullOrWhiteSpace(deviceId) || string.IsNullOrWhiteSpace(updateId)) return false;
         if (deviceId.Equals(updateId, StringComparison.OrdinalIgnoreCase)) return true;
-        // Só conta como prefixo se o corte cair num separador, para PCI\VEN_8086&DEV_A0F não casar com DEV_A0F0.
-        return IsPrefixAtBoundary(deviceId, updateId) || IsPrefixAtBoundary(updateId, deviceId);
+        return IsPrefixAtBoundary(deviceId, updateId) || (NamesModel(deviceId) && IsPrefixAtBoundary(updateId, deviceId));
 
+        // Só conta como prefixo se o corte cair num separador, para DEV_A0F não casar com DEV_A0F0.
         static bool IsPrefixAtBoundary(string longer, string prefix) =>
             longer.Length > prefix.Length &&
             longer.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
             longer[prefix.Length] is '&' or '\\';
+
+        // Um ID só com o fabricante não identifica o dispositivo.
+        static bool NamesModel(string id) =>
+            id.Contains("DEV_", StringComparison.OrdinalIgnoreCase) || id.Contains("PID_", StringComparison.OrdinalIgnoreCase);
     }
 
     private static InstallOutcome MapResultCode(int code) => code switch

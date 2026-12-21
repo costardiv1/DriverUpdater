@@ -8,13 +8,19 @@ public sealed class BackupService
     public static string DefaultBackupRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DriverUpdater", "Backups");
 
-    /// <summary>Exporta todos os drivers de terceiros para uma pasta nova com data e hora. Retorna a pasta.</summary>
-    public async Task<string> ExportAllAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Exporta todos os drivers de terceiros para uma pasta nova com data e hora. Retorna a pasta.
+    /// <paramref name="copied"/> recebe quantos já foram copiados (o pnputil cria uma subpasta para cada um).
+    /// </summary>
+    public async Task<string> ExportAllAsync(IProgress<int>? copied = null, CancellationToken ct = default)
     {
         var folder = Path.Combine(DefaultBackupRoot, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
         Directory.CreateDirectory(folder);
 
-        var (exitCode, output) = await RunPnpUtilAsync($"/export-driver * \"{folder}\"", ct);
+        var export = RunPnpUtilAsync($"/export-driver * \"{folder}\"", ct);
+        while (await Task.WhenAny(export, Task.Delay(300, CancellationToken.None)) != export)
+            copied?.Report(Directory.GetDirectories(folder).Length);
+        var (exitCode, output) = await export;
         if (exitCode != 0)
             throw new InvalidOperationException($"pnputil falhou (código {exitCode}): {output.Trim()}");
         return folder;

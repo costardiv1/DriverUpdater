@@ -31,6 +31,15 @@ public class ProblemDeviceTests
     }
 
     [Fact]
+    public void Generic_vendor_id_does_not_match_every_driver_from_that_vendor()
+    {
+        var dev = Device(28, @"PCI\VEN_8086&DEV_8C3A&SUBSYS_1") with { CompatibleIds = [@"PCI\VEN_8086&DEV_8C3A", @"PCI\VEN_8086"] };
+        Assert.Null(WindowsUpdateService.FindProblemMatch(Update(@"PCI\VEN_8086&DEV_0412"), [dev]));
+        Assert.Same(dev, WindowsUpdateService.FindProblemMatch(Update(@"PCI\VEN_8086&DEV_8C3A"), [dev]));
+        Assert.False(WindowsUpdateService.HardwareIdMatches(@"PCI\VEN_8086", @"PCI\VEN_8086&DEV_0412"));
+    }
+
+    [Fact]
     public void Disabled_devices_are_never_matched()
     {
         var dev = Device(22, @"PCI\VEN_8086&DEV_A0F0");

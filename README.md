@@ -3,6 +3,11 @@
 Atualizador de drivers para Windows 10/11, feito em C# + WPF (.NET 8).
 Só usa fontes oficiais: os drivers vêm do **Windows Update** (assinados e validados pela Microsoft).
 
+![Visão geral](docs/visao-geral.png)
+![Andamento de cada driver](docs/progresso.png)
+
+*Imagens com dados de exemplo.*
+
 ## O que ele faz
 
 1. **Escaneia** os drivers instalados (WMI `Win32_PnPSignedDriver`): dispositivo, fabricante, versão, data e assinatura.
@@ -11,10 +16,11 @@ Só usa fontes oficiais: os drivers vêm do **Windows Update** (assinados e vali
    driver corrompido (39), parado por erro (43) etc., com a descrição do problema e o Hardware ID para copiar.
 3. **Procura atualizações** de driver no Windows Update (API do Windows Update Agent, critério `Type='Driver'`)
    e associa cada uma ao dispositivo instalado (por Hardware ID, ou pelo nome do modelo se não achar).
-   As que resolvem um dispositivo com problema aparecem primeiro, em verde.
+   As que resolvem um dispositivo com problema aparecem primeiro, com o aviso "Corrige".
 4. **Antes de instalar**, cria um ponto de restauração e exporta todos os drivers de terceiros com `pnputil /export-driver`
    para `Documentos\DriverUpdater\Backups\<data>`.
-5. **Instala** as atualizações marcadas (download + instalação pelo WUA) e avisa se precisa reiniciar.
+5. **Instala** as atualizações marcadas uma por vez, mostrando o andamento de cada driver
+   (MB baixados, porcentagem e tempo), e avisa se precisa reiniciar.
 6. Guarda um **histórico** em `%LocalAppData%\DriverUpdater\history.json` e permite **restaurar um backup**
    (`pnputil /add-driver *.inf /subdirs /install`).
 
@@ -79,6 +85,8 @@ src/
       RestorePointService.cs   ponto de restauração via WMI
       HistoryService.cs        histórico em JSON
   DriverUpdater.App/         interface WPF (MVVM com CommunityToolkit.Mvvm)
+    Themes/Theme.xaml        cores, ícones e estilos
+    Controls/                ícone de traço e anel da visão geral
 tests/
   DriverUpdater.Tests/       testes xUnit (associação de drivers, dispositivos com problema, histórico)
 ```

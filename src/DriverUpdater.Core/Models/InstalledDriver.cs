@@ -14,6 +14,12 @@ public sealed record InstalledDriver
     public string? DeviceId { get; init; }
     public bool IsSigned { get; init; }
 
+    /// <summary>
+    /// Os drivers que já vêm no Windows usam sempre a data 21/06/2006, de propósito, para que qualquer
+    /// driver do fabricante tenha prioridade. Essa data não indica a idade real.
+    /// </summary>
+    public bool HasPlaceholderDate => DriverDate is { } d && d.Date >= new DateTime(2006, 6, 20) && d.Date <= new DateTime(2006, 6, 21);
+
     /// <summary>Idade do driver em anos (aproximada), útil para destacar drivers antigos.</summary>
-    public double? AgeInYears => DriverDate is { } d ? (DateTime.Now - d).TotalDays / 365.25 : null;
+    public double? AgeInYears => DriverDate is { } d && !HasPlaceholderDate ? (DateTime.Now - d).TotalDays / 365.25 : null;
 }
