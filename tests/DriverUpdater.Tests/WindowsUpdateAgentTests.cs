@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using DriverUpdater.Core.Services;
 using Xunit;
@@ -6,12 +7,10 @@ namespace DriverUpdater.Tests;
 
 /// <summary>
 /// Confere, no Windows, que o Windows Update aceita nossos callbacks. Com uma lista vazia nada é baixado nem instalado:
-/// a resposta esperada é "nenhuma atualização" (WU_E_NO_UPDATE), e não um erro de tipo ou de argumento.
+/// a chamada assíncrona deve dar a mesma resposta da síncrona, e não um erro de tipo ou de argumento só dela.
 /// </summary>
 public class WindowsUpdateAgentTests
 {
-    private const int NoUpdate = unchecked((int)0x80240024);
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -24,8 +23,24 @@ public class WindowsUpdateAgentTests
         object target = download ? session.CreateUpdateDownloader() : session.CreateUpdateInstaller();
         ((dynamic)target).Updates = empty;
 
-        var ex = Assert.ThrowsAny<Exception>(() =>
-            download ? WindowsUpdateService.BeginDownload(target) : WindowsUpdateService.BeginInstall(target));
-        Assert.True(ex.HResult == NoUpdate, $"0x{ex.HResult:X8} {ex}");
+        string begin = download ? "BeginDownload" : "BeginInstall";
+        int sync = Code(() => Call(target, download ? "Download" : "Install"));
+        int ours = Code(() => download ? WindowsUpdateService.BeginDownload(target) : WindowsUpdateService.BeginInstall(target));
+        int wrongType = Code(() => Call(target, begin, "x", "x", "x"));
+        int plain = Code(() => Call(target, begin, new WuaCallbacks(), new WuaCallbacks(), "x"));
+        int nullCallbacks = Code(() => Call(target, begin, new UnknownWrapper(null), new UnknownWrapper(null), "x"));
+
+        Assert.True(ours == sync,
+            $"sync=0x{sync:X8} ours=0x{ours:X8} plain=0x{plain:X8} null=0x{nullCallbacks:X8} wrongType=0x{wrongType:X8}");
+    }
+
+    private static object? Call(object target, string method, params object[] args) =>
+        target.GetType().InvokeMember(method, BindingFlags.InvokeMethod, null, target, args);
+
+    private static int Code(Func<object?> call)
+    {
+        try { call(); return 0; }
+        catch (TargetInvocationException ex) { return ex.InnerException!.HResult; }
+        catch (Exception ex) { return ex.HResult; }
     }
 }
