@@ -1,0 +1,159 @@
+<Window x:Class="DriverUpdater.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:DriverUpdater.App.ViewModels"
+        xmlns:conv="clr-namespace:DriverUpdater.App.Converters"
+        Title="Driver Updater" Height="720" Width="1180" MinHeight="480" MinWidth="820"
+        WindowStartupLocation="CenterScreen" Background="White" FontFamily="Segoe UI" FontSize="13">
+    <Window.DataContext>
+        <vm:MainViewModel/>
+    </Window.DataContext>
+    <Window.Resources>
+        <conv:IsOldDriverConverter x:Key="IsOld"/>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVis"/>
+        <conv:BoolToVisibilityConverter x:Key="NotBoolToVis" Invert="True"/>
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- Cabeçalho -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="20,14">
+            <DockPanel>
+                <StackPanel>
+                    <TextBlock Text="Driver Updater" FontSize="20" FontWeight="SemiBold"/>
+                    <TextBlock Text="Atualizações de driver oficiais via Windows Update" Foreground="{StaticResource Muted}"/>
+                </StackPanel>
+                <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="{StaticResource WarnBg}" CornerRadius="6" Padding="10,5"
+                        Visibility="{Binding IsAdmin, Converter={StaticResource NotBoolToVis}}">
+                    <TextBlock Text="⚠ Sem privilégios de administrador: a instalação vai falhar" Foreground="#92400E"/>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <!-- Barra de ações -->
+        <Border DockPanel.Dock="Top" Padding="20,12">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource SecondaryButton}" Content="Escanear drivers" Command="{Binding ScanCommand}"/>
+                    <Button Style="{StaticResource PrimaryButton}" Content="Procurar atualizações" Command="{Binding SearchUpdatesCommand}"/>
+                    <Button Style="{StaticResource PrimaryButton}" Content="Instalar selecionadas" Command="{Binding InstallSelectedCommand}"/>
+                    <Button Style="{StaticResource SecondaryButton}" Content="Cancelar" Command="{Binding CancelCommand}"
+                            Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+                <CheckBox HorizontalAlignment="Right" VerticalAlignment="Center" IsChecked="{Binding CreateSafetyNet}"
+                          Content="Criar ponto de restauração e backup antes de instalar"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Barra de status -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="20,8">
+            <DockPanel>
+                <ProgressBar DockPanel.Dock="Right" Width="160" Height="6" IsIndeterminate="{Binding IsBusy}"
+                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Border>
+
+        <TabControl Margin="20,0,20,12" SelectedIndex="{Binding SelectedTab}">
+            <!-- Drivers instalados -->
+            <TabItem Header="Drivers instalados">
+                <DockPanel Margin="8">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Text="{Binding DriversSummary}"/>
+                        <TextBox Width="300" HorizontalAlignment="Left" Padding="6,4"
+                                 Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Filtrar por nome, fabricante ou classe"/>
+                    </DockPanel>
+                    <DataGrid ItemsSource="{Binding DriversView}">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AgeInYears, Converter={StaticResource IsOld}, ConverterParameter=3}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource WarnBg}"/>
+                                        <Setter Property="ToolTip" Value="Driver com mais de 3 anos"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Dispositivo" Binding="{Binding DeviceName}" Width="2*"/>
+                            <DataGridTextColumn Header="Classe" Binding="{Binding DeviceClass}" Width="*"/>
+                            <DataGridTextColumn Header="Fabricante" Binding="{Binding Manufacturer}" Width="*"/>
+                            <DataGridTextColumn Header="Fornecedor do driver" Binding="{Binding DriverProvider}" Width="*"/>
+                            <DataGridTextColumn Header="Versão" Binding="{Binding DriverVersion}" Width="110"/>
+                            <DataGridTextColumn Header="Data" Binding="{Binding DriverDate, StringFormat=dd/MM/yyyy}" Width="90"/>
+                            <DataGridCheckBoxColumn Header="Assinado" Binding="{Binding IsSigned}" Width="70"/>
+                            <DataGridTextColumn Header="INF" Binding="{Binding InfName}" Width="90"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- Atualizações -->
+            <TabItem Header="Atualizações disponíveis">
+                <DockPanel Margin="8">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button Style="{StaticResource SecondaryButton}" Content="Marcar/desmarcar todas" Command="{Binding ToggleAllCommand}"/>
+                        <TextBlock VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                   Text="Somente drivers publicados no Windows Update (assinados e testados pela Microsoft). Drivers de vídeo mais novos costumam estar no site da NVIDIA/AMD/Intel."/>
+                    </DockPanel>
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding Updates}" IsReadOnly="False">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="" Width="36">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox HorizontalAlignment="Center" IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Atualização" Binding="{Binding Title}" Width="2.5*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Dispositivo" Binding="{Binding DeviceName}" Width="1.5*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Classe" Binding="{Binding DriverClass}" Width="*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Versão atual" Binding="{Binding CurrentVersion}" Width="110" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Data atual" Binding="{Binding CurrentDate, StringFormat=dd/MM/yyyy}" Width="90" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Data nova" Binding="{Binding NewDate, StringFormat=dd/MM/yyyy}" Width="90" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Tamanho" Binding="{Binding Size}" Width="80" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- Histórico e backups -->
+            <TabItem Header="Histórico e backups">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Instalações feitas" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <DataGrid ItemsSource="{Binding History}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Quando" Binding="{Binding Timestamp, StringFormat=dd/MM/yyyy HH:mm}" Width="120"/>
+                                <DataGridTextColumn Header="Atualização" Binding="{Binding Title}" Width="2*"/>
+                                <DataGridTextColumn Header="Versão anterior" Binding="{Binding PreviousVersion}" Width="110"/>
+                                <DataGridTextColumn Header="Resultado" Binding="{Binding Outcome}" Width="110"/>
+                                <DataGridCheckBoxColumn Header="Reiniciar" Binding="{Binding RebootRequired}" Width="70"/>
+                                <DataGridTextColumn Header="Erro" Binding="{Binding Error}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                    <DockPanel Grid.Column="2">
+                        <TextBlock DockPanel.Dock="Top" Text="Backups de drivers" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Style="{StaticResource SecondaryButton}" Content="Abrir pasta" Command="{Binding OpenBackupFolderCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="Restaurar este backup" Command="{Binding RestoreBackupCommand}"/>
+                        </StackPanel>
+                        <ListBox ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}" BorderBrush="{StaticResource Border}"/>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Log -->
+            <TabItem Header="Log">
+                <ListBox Margin="8" ItemsSource="{Binding Log}" FontFamily="Consolas" BorderBrush="{StaticResource Border}"/>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>
