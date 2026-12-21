@@ -15,6 +15,9 @@ public sealed class DriverUpdate
     /// <summary>Driver instalado correspondente, quando conseguimos identificar.</summary>
     public InstalledDriver? MatchedDriver { get; set; }
 
+    /// <summary>Dispositivo com problema (por exemplo, sem driver) que esta atualização deve resolver.</summary>
+    public ProblemDevice? FixesProblemDevice { get; set; }
+
     public string DownloadSizeText => DownloadSizeBytes switch
     {
         <= 0 => "?",

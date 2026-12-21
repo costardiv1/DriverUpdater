@@ -14,6 +14,7 @@ namespace DriverUpdater.App.ViewModels;
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly DriverScanner _scanner = new();
+    private readonly DeviceProblemScanner _problemScanner = new();
     private readonly WindowsUpdateService _windowsUpdate = new();
     private readonly BackupService _backup = new();
     private readonly RestorePointService _restorePoint = new();
@@ -21,6 +22,7 @@ public sealed partial class MainViewModel : ObservableObject
     private CancellationTokenSource? _cts;
 
     public ObservableCollection<InstalledDriver> Drivers { get; } = [];
+    public ObservableCollection<ProblemDevice> ProblemDevices { get; } = [];
     public ObservableCollection<UpdateItem> Updates { get; } = [];
     public ObservableCollection<HistoryEntry> History { get; } = [];
     public ObservableCollection<string> Backups { get; } = [];
@@ -47,8 +49,31 @@ public sealed partial class MainViewModel : ObservableObject
         Drivers.Count == 0 ? "Nenhum escaneamento feito ainda."
         : $"{Drivers.Count} drivers · {Drivers.Count(d => d.AgeInYears > 3)} com mais de 3 anos · {Drivers.Count(d => !d.IsSigned)} não assinados";
 
+    public string ProblemsTabHeader =>
+        ProblemDevices.Count(d => !d.IsDisabled) is var n and > 0 ? $"Dispositivos com problema ({n})" : "Dispositivos com problema";
+
+    public string ProblemsSummary
+    {
+        get
+        {
+            int driver = ProblemDevices.Count(d => d.IsDriverProblem);
+            int disabled = ProblemDevices.Count(d => d.IsDisabled);
+            int other = ProblemDevices.Count - driver - disabled;
+            if (ProblemDevices.Count == 0) return "Nenhum dispositivo com problema. 👍";
+            return $"{driver} com problema de driver · {other} com outro problema · {disabled} desativado(s)";
+        }
+    }
+
+    public bool HasProblemDevices => ProblemDevices.Count > 0;
+
     public MainViewModel()
     {
+        ProblemDevices.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(ProblemsTabHeader));
+            OnPropertyChanged(nameof(ProblemsSummary));
+            OnPropertyChanged(nameof(HasProblemDevices));
+        };
         DriversView = CollectionViewSource.GetDefaultView(Drivers);
         DriversView.Filter = o => o is InstalledDriver d && MatchesFilter(d);
         Drivers.CollectionChanged += (_, _) => OnPropertyChanged(nameof(DriversSummary));
@@ -79,11 +104,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         await RunBusyAsync("Escaneando drivers instalados...", async ct =>
         {
-            var list = await _scanner.ScanAsync(ct);
-            Drivers.Clear();
-            foreach (var d in list) Drivers.Add(d);
-            AddLog($"Escaneamento concluído: {list.Count} drivers encontrados.");
+            await RefreshInventoryAsync(ct);
+            AddLog($"Escaneamento concluído: {Drivers.Count} drivers, {ProblemDevices.Count(d => !d.IsDisabled)} dispositivo(s) com problema.");
             StatusText = DriversSummary;
+            foreach (var p in ProblemDevices.Where(p => p.IsDriverProblem))
+                AddLog($"Sem driver/com problema: {p.Name} — {p.ErrorDescription} [{p.PrimaryHardwareId}]");
         });
     }
 
@@ -94,16 +119,23 @@ public sealed partial class MainViewModel : ObservableObject
 
         await RunBusyAsync("Consultando o Windows Update (pode levar alguns minutos)...", async ct =>
         {
-            var found = await _windowsUpdate.SearchAsync(Drivers.ToList(), ct);
+            var found = await _windowsUpdate.SearchAsync(Drivers.ToList(), ProblemDevices.ToList(), ct);
             Updates.Clear();
-            foreach (var u in found) Updates.Add(new UpdateItem(u));
+            // As que corrigem dispositivos com problema aparecem primeiro.
+            foreach (var u in found.OrderByDescending(u => u.FixesProblemDevice is not null))
+                Updates.Add(new UpdateItem(u));
+            int fixes = found.Count(u => u.FixesProblemDevice is not null);
+            if (fixes > 0) AddLog($"{fixes} atualização(ões) corrigem dispositivos com problema.");
+            int unresolved = ProblemDevices.Count(p => p.IsDriverProblem && found.All(u => u.FixesProblemDevice != p));
+            if (unresolved > 0)
+                AddLog($"{unresolved} dispositivo(s) com problema sem driver no Windows Update: veja a aba \"Dispositivos com problema\".");
             InstallSelectedCommand.NotifyCanExecuteChanged();
 
             AddLog(found.Count == 0
                 ? "Nenhuma atualização de driver disponível no Windows Update."
                 : $"{found.Count} atualização(ões) de driver disponível(is).");
             StatusText = found.Count == 0 ? "Seus drivers estão em dia (segundo o Windows Update)." : $"{found.Count} atualização(ões) encontrada(s).";
-            SelectedTab = 1;
+            SelectedTab = 2;
         });
     }
 
@@ -175,7 +207,7 @@ public sealed partial class MainViewModel : ObservableObject
             int ok2 = results.Count(r => r.Outcome is InstallOutcome.Succeeded or InstallOutcome.SucceededWithErrors);
             bool reboot = results.Any(r => r.RebootRequired);
             StatusText = $"{ok2} de {results.Count} instalada(s) com sucesso.";
-            SelectedTab = 2;
+            SelectedTab = 3;
 
             MessageBox.Show(StatusText + (reboot ? "\n\nÉ preciso reiniciar o computador para concluir." : ""),
                 "Instalação concluída", MessageBoxButton.OK,
@@ -184,11 +216,35 @@ public sealed partial class MainViewModel : ObservableObject
             // Remove da lista o que foi instalado e atualiza o inventário.
             foreach (var item in Updates.Where(u => results.Any(r => r.Update == u.Update && r.Outcome == InstallOutcome.Succeeded)).ToList())
                 Updates.Remove(item);
-            var list = await _scanner.ScanAsync(ct);
-            Drivers.Clear();
-            foreach (var d in list) Drivers.Add(d);
+            await RefreshInventoryAsync(ct);
         });
     }
+
+    private async Task RefreshInventoryAsync(CancellationToken ct)
+    {
+        var driversTask = _scanner.ScanAsync(ct);
+        var problemsTask = _problemScanner.ScanAsync(ct);
+        var drivers = await driversTask;
+        var problems = await problemsTask;
+
+        Drivers.Clear();
+        foreach (var d in drivers) Drivers.Add(d);
+        ProblemDevices.Clear();
+        foreach (var p in problems) ProblemDevices.Add(p);
+    }
+
+    [RelayCommand]
+    private void CopyHardwareId(ProblemDevice? device)
+    {
+        if (device is null) return;
+        var ids = device.HardwareIds.Count > 0 ? string.Join(Environment.NewLine, device.HardwareIds) : device.DeviceId ?? "";
+        Clipboard.SetText(ids);
+        StatusText = $"Hardware ID copiado: {device.PrimaryHardwareId}";
+    }
+
+    [RelayCommand]
+    private void OpenDeviceManager() =>
+        Process.Start(new ProcessStartInfo("devmgmt.msc") { UseShellExecute = true });
 
     private bool CanRestore() => !IsBusy && SelectedBackup is not null;
 

@@ -87,6 +87,55 @@
                 </DockPanel>
             </TabItem>
 
+            <!-- Dispositivos com problema -->
+            <TabItem Header="{Binding ProblemsTabHeader}">
+                <DockPanel Margin="8">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                                Content="Abrir Gerenciador de Dispositivos" Command="{Binding OpenDeviceManagerCommand}"/>
+                        <TextBlock VerticalAlignment="Center" Text="{Binding ProblemsSummary}" FontWeight="SemiBold"/>
+                    </DockPanel>
+                    <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="10,8" CornerRadius="6" Background="{StaticResource Surface}"
+                            Visibility="{Binding HasProblemDevices, Converter={StaticResource BoolToVis}}">
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}">
+                            Clique em <Bold>Procurar atualizações</Bold>: se o Windows Update tiver o driver, ele aparece marcado como "Corrige".
+                            Se não tiver, copie o Hardware ID (VEN_ = fabricante, DEV_ = modelo) e procure o driver no
+                            <Bold>site oficial do fabricante</Bold> do PC ou da peça. Evite sites genéricos de "download de drivers".
+                        </TextBlock>
+                    </Border>
+                    <DataGrid ItemsSource="{Binding ProblemDevices}">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDriverProblem}" Value="True">
+                                        <Setter Property="Background" Value="#FEE2E2"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsDisabled}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Dispositivo" Binding="{Binding Name}" Width="2*"/>
+                            <DataGridTextColumn Header="Classe" Binding="{Binding DeviceClass}" Width="*"/>
+                            <DataGridTextColumn Header="Código" Binding="{Binding ErrorCode}" Width="60"/>
+                            <DataGridTextColumn Header="Problema" Binding="{Binding ErrorDescription}" Width="2*"/>
+                            <DataGridTextColumn Header="Hardware ID" Binding="{Binding PrimaryHardwareId}" Width="2*"/>
+                            <DataGridTemplateColumn Header="" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="Copiar ID" Padding="6,1" Margin="2"
+                                                Command="{Binding DataContext.CopyHardwareIdCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                CommandParameter="{Binding}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
             <!-- Atualizações -->
             <TabItem Header="Atualizações disponíveis">
                 <DockPanel Margin="8">
@@ -97,6 +146,15 @@
                     </DockPanel>
                     <Grid>
                         <DataGrid ItemsSource="{Binding Updates}" IsReadOnly="False">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding FixesProblem}" Value="True">
+                                            <Setter Property="Background" Value="#DCFCE7"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header="" Width="36">
                                     <DataGridTemplateColumn.CellTemplate>
@@ -108,6 +166,7 @@
                                 <DataGridTextColumn Header="Atualização" Binding="{Binding Title}" Width="2.5*" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Dispositivo" Binding="{Binding DeviceName}" Width="1.5*" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Classe" Binding="{Binding DriverClass}" Width="*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Corrige" Binding="{Binding FixesProblemText}" Width="1.2*" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Versão atual" Binding="{Binding CurrentVersion}" Width="110" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Data atual" Binding="{Binding CurrentDate, StringFormat=dd/MM/yyyy}" Width="90" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Data nova" Binding="{Binding NewDate, StringFormat=dd/MM/yyyy}" Width="90" IsReadOnly="True"/>

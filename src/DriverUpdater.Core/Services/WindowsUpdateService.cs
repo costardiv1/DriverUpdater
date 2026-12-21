@@ -14,7 +14,8 @@ public sealed class WindowsUpdateService
 
     /// <summary>Busca drivers não instalados oferecidos pelo Windows Update. Pode levar alguns minutos.</summary>
     public Task<IReadOnlyList<DriverUpdate>> SearchAsync(
-        IReadOnlyList<InstalledDriver> installed, CancellationToken ct = default) =>
+        IReadOnlyList<InstalledDriver> installed, IReadOnlyList<ProblemDevice>? problemDevices = null,
+        CancellationToken ct = default) =>
         RunStaAsync<IReadOnlyList<DriverUpdate>>(() =>
         {
             dynamic session = CreateCom("Microsoft.Update.Session");
@@ -46,6 +47,7 @@ public sealed class WindowsUpdateService
                     DownloadSizeBytes = TryGet<long>(() => Convert.ToInt64(u.MaxDownloadSize)),
                 };
                 update.MatchedDriver = FindMatch(update, installed);
+                update.FixesProblemDevice = FindProblemMatch(update, problemDevices ?? []);
                 list.Add(update);
             }
             return list;
@@ -125,11 +127,7 @@ public sealed class WindowsUpdateService
     {
         if (!string.IsNullOrWhiteSpace(update.DriverHardwareId))
         {
-            var byHwId = installed.FirstOrDefault(d =>
-                d.HardwareId is { } hw &&
-                (hw.Equals(update.DriverHardwareId, StringComparison.OrdinalIgnoreCase) ||
-                 hw.StartsWith(update.DriverHardwareId, StringComparison.OrdinalIgnoreCase) ||
-                 update.DriverHardwareId.StartsWith(hw, StringComparison.OrdinalIgnoreCase)));
+            var byHwId = installed.FirstOrDefault(d => HardwareIdMatches(d.HardwareId, update.DriverHardwareId));
             if (byHwId is not null) return byHwId;
         }
 
@@ -139,6 +137,33 @@ public sealed class WindowsUpdateService
                 d.DeviceName.Equals(update.DriverModel, StringComparison.OrdinalIgnoreCase));
         }
         return null;
+    }
+
+    /// <summary>
+    /// Procura um dispositivo com problema que a atualização resolva. Compara o Hardware ID da atualização
+    /// com todos os Hardware IDs e Compatible IDs do dispositivo (o Windows usa os dois para escolher o driver).
+    /// </summary>
+    internal static ProblemDevice? FindProblemMatch(DriverUpdate update, IReadOnlyList<ProblemDevice> devices)
+    {
+        if (string.IsNullOrWhiteSpace(update.DriverHardwareId)) return null;
+        return devices
+            .Where(d => !d.IsDisabled)
+            .FirstOrDefault(d => d.HardwareIds.Concat(d.CompatibleIds)
+                .Any(id => HardwareIdMatches(id, update.DriverHardwareId)));
+    }
+
+    /// <summary>IDs iguais, ou um é a versão menos específica do outro (PCI\VEN_8086&amp;DEV_A0F0 x PCI\VEN_8086&amp;DEV_A0F0&amp;SUBSYS_...).</summary>
+    internal static bool HardwareIdMatches(string? deviceId, string? updateId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId) || string.IsNullOrWhiteSpace(updateId)) return false;
+        if (deviceId.Equals(updateId, StringComparison.OrdinalIgnoreCase)) return true;
+        // Só conta como prefixo se o corte cair num separador, para PCI\VEN_8086&DEV_A0F não casar com DEV_A0F0.
+        return IsPrefixAtBoundary(deviceId, updateId) || IsPrefixAtBoundary(updateId, deviceId);
+
+        static bool IsPrefixAtBoundary(string longer, string prefix) =>
+            longer.Length > prefix.Length &&
+            longer.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+            longer[prefix.Length] is '&' or '\\';
     }
 
     private static InstallOutcome MapResultCode(int code) => code switch

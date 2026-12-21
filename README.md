@@ -7,12 +7,15 @@ Só usa fontes oficiais: os drivers vêm do **Windows Update** (assinados e vali
 
 1. **Escaneia** os drivers instalados (WMI `Win32_PnPSignedDriver`): dispositivo, fabricante, versão, data e assinatura.
    Drivers com mais de 3 anos aparecem destacados.
-2. **Procura atualizações** de driver no Windows Update (API do Windows Update Agent, critério `Type='Driver'`)
+2. **Encontra dispositivos com problema** (`Win32_PnPEntity` com `ConfigManagerErrorCode <> 0`): sem driver (código 28),
+   driver corrompido (39), parado por erro (43) etc., com a descrição do problema e o Hardware ID para copiar.
+3. **Procura atualizações** de driver no Windows Update (API do Windows Update Agent, critério `Type='Driver'`)
    e associa cada uma ao dispositivo instalado (por Hardware ID, ou pelo nome do modelo se não achar).
-3. **Antes de instalar**, cria um ponto de restauração e exporta todos os drivers de terceiros com `pnputil /export-driver`
+   As que resolvem um dispositivo com problema aparecem primeiro, em verde.
+4. **Antes de instalar**, cria um ponto de restauração e exporta todos os drivers de terceiros com `pnputil /export-driver`
    para `Documentos\DriverUpdater\Backups\<data>`.
-4. **Instala** as atualizações marcadas (download + instalação pelo WUA) e avisa se precisa reiniciar.
-5. Guarda um **histórico** em `%LocalAppData%\DriverUpdater\history.json` e permite **restaurar um backup**
+5. **Instala** as atualizações marcadas (download + instalação pelo WUA) e avisa se precisa reiniciar.
+6. Guarda um **histórico** em `%LocalAppData%\DriverUpdater\history.json` e permite **restaurar um backup**
    (`pnputil /add-driver *.inf /subdirs /install`).
 
 ## Requisitos
@@ -48,16 +51,17 @@ dotnet test
 ```
 src/
   DriverUpdater.Core/        lógica, sem interface
-    Models/                  InstalledDriver, DriverUpdate, HistoryEntry, InstallResult
+    Models/                  InstalledDriver, ProblemDevice, DeviceErrorCodes, DriverUpdate, HistoryEntry...
     Services/
       DriverScanner.cs         inventário via WMI
+      DeviceProblemScanner.cs  dispositivos sem driver/com erro
       WindowsUpdateService.cs  busca/instalação via COM do Windows Update (thread STA)
       BackupService.cs         backup/restauração com pnputil
       RestorePointService.cs   ponto de restauração via WMI
       HistoryService.cs        histórico em JSON
   DriverUpdater.App/         interface WPF (MVVM com CommunityToolkit.Mvvm)
 tests/
-  DriverUpdater.Tests/       testes xUnit (associação de drivers, histórico)
+  DriverUpdater.Tests/       testes xUnit (associação de drivers, dispositivos com problema, histórico)
 ```
 
 ## Limitações conhecidas
@@ -68,11 +72,11 @@ tests/
   com sucesso sem criar um novo.
 - Em PCs de empresa com WSUS/Intune, o programa consulta o Windows Update público direto
   (`ServerSelection = ssWindowsUpdate`), o que pode ser bloqueado por política.
-- Ainda não verifica se algum dispositivo está **sem driver** (código de erro 28 no Gerenciador de Dispositivos).
+- Se o Windows Update não tiver o driver de um dispositivo com problema, o programa não baixa de outras fontes:
+  ele mostra o Hardware ID para você procurar no site do fabricante.
 
 ## Ideias para evoluir
 
-- Listar dispositivos sem driver (`Win32_PnPEntity` com `ConfigManagerErrorCode <> 0`)
 - Ocultar/ignorar uma atualização específica
 - Agendar uma verificação semanal (Agendador de Tarefas) com notificação
 - Consultar as ferramentas dos fabricantes (Intel DSA, Dell Command Update, Lenovo System Update)
