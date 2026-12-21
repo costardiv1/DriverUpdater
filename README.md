@@ -18,9 +18,29 @@ Só usa fontes oficiais: os drivers vêm do **Windows Update** (assinados e vali
 6. Guarda um **histórico** em `%LocalAppData%\DriverUpdater\history.json` e permite **restaurar um backup**
    (`pnputil /add-driver *.inf /subdirs /install`).
 
-## Requisitos
+## Download
 
-- Windows 10 1809+ ou Windows 11
+Baixe o **`DriverUpdater.exe`** na página de [Releases](https://github.com/costardiv1/DriverUpdater/releases/latest) e execute.
+É um arquivo único, com o .NET embutido: não precisa instalar nada.
+
+- O Windows vai pedir permissão de **administrador** (necessária para instalar drivers).
+- Como o .exe não tem assinatura digital, o SmartScreen pode mostrar *"O Windows protegeu o computador"*:
+  clique em **Mais informações → Executar assim mesmo**.
+
+### Publicar uma versão nova
+
+O GitHub Actions compila num Windows, roda os testes e cria a Release sozinho quando uma tag `v*` é enviada:
+
+```powershell
+git tag v0.3.0
+git push origin v0.3.0
+```
+
+Cada push na `main` também gera o .exe como *artifact* na aba **Actions** (útil para testar antes de lançar).
+
+## Requisitos (para compilar)
+
+- Windows 10 1809+ ou Windows 11 (para rodar)
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Rodar como **administrador** (o `app.manifest` já pede elevação ao abrir)
 - Para o ponto de restauração: Proteção do Sistema ativada no C:
@@ -33,11 +53,12 @@ cd DriverUpdater
 dotnet run --project src/DriverUpdater.App
 ```
 
-Gerar um executável único:
+Gerar o executável único localmente (o mesmo comando que o GitHub Actions usa):
 
 ```powershell
-dotnet publish src/DriverUpdater.App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
-# saída: src/DriverUpdater.App/bin/Release/net8.0-windows/win-x64/publish/DriverUpdater.exe
+dotnet publish src/DriverUpdater.App -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+# saída: publish/DriverUpdater.exe
 ```
 
 Testes (rodam em qualquer sistema):

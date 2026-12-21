@@ -1,0 +1,64 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # necessário para criar a Release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Testes
+        run: dotnet test -c Release
+
+      - name: Versão
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=0.0.0-dev.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Um único .exe com o .NET embutido: roda sem instalar nada.
+      - name: Publicar .exe
+        run: >
+          dotnet publish src/DriverUpdater.App -c Release -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -p:Version=${{ steps.version.outputs.value }}
+          -o publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriverUpdater-${{ steps.version.outputs.value }}
+          path: publish/DriverUpdater.exe
+
+      - name: Criar Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" publish/DriverUpdater.exe \
+            --title "Driver Updater $GITHUB_REF_NAME" \
+            --notes "Baixe o **DriverUpdater.exe** abaixo e execute. Não precisa instalar o .NET.
+
+          O Windows vai pedir permissão de administrador (necessária para instalar drivers).
+          Como o .exe não tem assinatura digital, o SmartScreen pode mostrar \"O Windows protegeu o computador\": clique em **Mais informações → Executar assim mesmo**."
