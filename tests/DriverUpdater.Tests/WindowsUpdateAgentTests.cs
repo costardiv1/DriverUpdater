@@ -34,6 +34,20 @@ public class WindowsUpdateAgentTests
             $"sync=0x{sync:X8} ours=0x{ours:X8} plain=0x{plain:X8} null=0x{nullCallbacks:X8} wrongType=0x{wrongType:X8}");
     }
 
+    /// <summary>
+    /// Fica nesta classe para não rodar em paralelo com o teste acima, que usa os mesmos objetos COM.
+    /// Repete, em sequência e ao mesmo tempo, porque uma operação não pode pegar objetos que a anterior está liberando.
+    /// </summary>
+    [Fact]
+    public async Task Windows_reports_installer_state_repeatedly()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
+        var service = new WindowsUpdateService();
+        for (int i = 0; i < 50; i++) Assert.True(Enum.IsDefined(await service.GetInstallerStateAsync()));
+        foreach (var state in await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => service.GetInstallerStateAsync())))
+            Assert.True(Enum.IsDefined(state));
+    }
+
     private static object? Call(object target, string method, params object[] args) =>
         target.GetType().InvokeMember(method, BindingFlags.InvokeMethod, null, target, args);
 

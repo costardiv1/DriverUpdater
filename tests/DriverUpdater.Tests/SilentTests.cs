@@ -171,11 +171,4 @@ public class SilentTests
         await task.DeleteAsync();
         Assert.False(await task.ExistsAsync());
     }
-
-    [Fact]
-    public async Task Windows_reports_installer_state()
-    {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
-        Assert.True(Enum.IsDefined(await new WindowsUpdateService().GetInstallerStateAsync()));
-    }
 }

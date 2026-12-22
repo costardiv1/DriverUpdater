@@ -282,21 +282,30 @@ public sealed class WindowsUpdateService
         try { return getter(); } catch { return default; }
     }
 
+    private static readonly SemaphoreSlim StaGate = new(1, 1);
+
     /// <summary>
     /// O WUA funciona melhor numa thread STA dedicada. Todos os objetos COM de uma operação
-    /// são criados e usados nessa mesma thread.
+    /// são criados e usados nessa mesma thread. O .NET compartilha alguns desses objetos entre threads e os
+    /// libera quando a thread acaba; por isso só há uma operação por vez, e a próxima espera a thread anterior sair.
     /// </summary>
-    private static Task<T> RunStaAsync<T>(Func<T> work)
+    private static async Task<T> RunStaAsync<T>(Func<T> work)
     {
-        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        await StaGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            try { tcs.SetResult(work()); }
-            catch (OperationCanceledException) { tcs.SetCanceled(); }
-            catch (Exception ex) { tcs.SetException(ex); }
-        }) { IsBackground = true, Name = "WUA" };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return tcs.Task;
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new Thread(() =>
+            {
+                try { tcs.SetResult(work()); }
+                catch (OperationCanceledException) { tcs.SetCanceled(); }
+                catch (Exception ex) { tcs.SetException(ex); }
+            }) { IsBackground = true, Name = "WUA" };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            try { return await tcs.Task.ConfigureAwait(false); }
+            finally { await Task.Run(thread.Join).ConfigureAwait(false); }
+        }
+        finally { StaGate.Release(); }
     }
 }
