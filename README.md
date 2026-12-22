@@ -28,7 +28,6 @@ Só usa fontes oficiais: os drivers vêm do **Windows Update** (assinados e vali
 
 Baixe o **`DriverUpdater-<versão>.exe`** na página de [Releases](https://github.com/costardiv1/DriverUpdater/releases/latest) e execute.
 É um arquivo único, com o .NET embutido: não precisa instalar nada.
-O `DriverUpdater.exe`, sem versão, é o mesmo programa: o nome fixo serve para o link do `autounattend.xml`.
 
 - O Windows vai pedir permissão de **administrador** (necessária para instalar drivers).
 - Como o .exe não tem assinatura digital, o SmartScreen pode mostrar *"O Windows protegeu o computador"*:
@@ -64,23 +63,19 @@ pasta até o fim. As instalações desse modo ficam no registro, não na página
 
 ### No autounattend.xml (Windows 10 e 11)
 
+Copie o .exe para o PC durante a instalação (aqui, como `C:\Windows\Temp\DriverUpdater.exe`; o nome pode ser qualquer um).
 Dentro do componente `Microsoft-Windows-Shell-Setup`, na fase `oobeSystem`, com uma conta de administrador:
 
 ```xml
 <FirstLogonCommands>
   <SynchronousCommand wcm:action="add">
     <Order>1</Order>
-    <CommandLine>powershell -NoProfile -Command "foreach ($i in 1..30) { curl.exe -fL -o C:\Windows\Temp\DriverUpdater.exe https://github.com/costardiv1/DriverUpdater/releases/latest/download/DriverUpdater.exe; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 10 }"</CommandLine>
-  </SynchronousCommand>
-  <SynchronousCommand wcm:action="add">
-    <Order>2</Order>
     <CommandLine>C:\Windows\Temp\DriverUpdater.exe /silent /nobackup /restart /log C:\drivers.log</CommandLine>
   </SynchronousCommand>
 </FirstLogonCommands>
 ```
 
-Deixe o `/silent` como **último** comando, por causa do reinício. O primeiro comando tenta por
-uns 5 minutos, até a rede subir. O programa precisa de internet: se o Windows não reconhecer
+Deixe o `/silent` como **último** comando, por causa do reinício. O programa precisa de internet: se o Windows não reconhecer
 a placa de rede, coloque o driver dela na pasta `$WinPEDriver$` do pendrive.
 
 ## Requisitos (para compilar)
