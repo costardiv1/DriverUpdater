@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using DriverUpdater.Core.Models;
+using DriverUpdater.Core.Silent;
 
 namespace DriverUpdater.Core.Services;
 
@@ -86,6 +87,15 @@ public sealed class WindowsUpdateService
             }
             return results;
         });
+
+    /// <summary>O instalador do Windows Update está livre, ocupado ou esperando uma reinicialização?</summary>
+    public Task<InstallerState> GetInstallerStateAsync() => RunStaAsync(() =>
+    {
+        dynamic session = CreateCom("Microsoft.Update.Session");
+        dynamic installer = session.CreateUpdateInstaller();
+        if ((bool)installer.IsBusy) return InstallerState.Busy;
+        return (bool)installer.RebootRequiredBeforeInstallation ? InstallerState.RestartFirst : InstallerState.Ready;
+    });
 
     private static InstallResult InstallOne(dynamic session, dynamic searcher, DriverUpdate update,
         IProgress<InstallProgress>? progress, CancellationToken ct)

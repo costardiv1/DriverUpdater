@@ -42,6 +42,46 @@ O GitHub Actions compila num Windows, roda os testes e cria a Release com o .exe
 
 Cada push na `main` também gera o .exe como *artifact* na aba **Actions** (útil para testar antes de lançar).
 
+## Modo silencioso
+
+```
+DriverUpdater.exe /silent [/restart] [/nobackup] [/log arquivo]
+```
+
+| Opção | O que faz |
+| --- | --- |
+| `/silent` | Procura e instala todos os drivers sem abrir janela |
+| `/restart` | Reinicia se algum driver pedir e continua depois, em até 3 rodadas |
+| `/nobackup` | Não cria ponto de restauração nem backup |
+| `/log arquivo` | Onde gravar o registro (padrão: `C:\ProgramData\DriverUpdater\silent.log`) |
+
+Códigos de saída: `0` sucesso, `3010` precisa reiniciar (ou já está reiniciando), `1` falha, `2` opção inválida.
+Num `.bat`, use `start /wait` para esperar terminar.
+
+A continuação usa uma tarefa agendada que roda como SYSTEM e se apaga sozinha. O `.exe` precisa continuar na mesma
+pasta até o fim. As instalações desse modo ficam no registro, não na página Histórico.
+
+### No autounattend.xml (Windows 10 e 11)
+
+Dentro do componente `Microsoft-Windows-Shell-Setup`, na fase `oobeSystem`, com uma conta de administrador:
+
+```xml
+<FirstLogonCommands>
+  <SynchronousCommand wcm:action="add">
+    <Order>1</Order>
+    <CommandLine>powershell -NoProfile -Command "foreach ($i in 1..30) { curl.exe -fL -o C:\Windows\Temp\DriverUpdater.exe https://github.com/costardiv1/DriverUpdater/releases/latest/download/DriverUpdater.exe; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 10 }"</CommandLine>
+  </SynchronousCommand>
+  <SynchronousCommand wcm:action="add">
+    <Order>2</Order>
+    <CommandLine>C:\Windows\Temp\DriverUpdater.exe /silent /nobackup /restart /log C:\drivers.log</CommandLine>
+  </SynchronousCommand>
+</FirstLogonCommands>
+```
+
+Deixe o `/silent` como **último** comando, por causa do reinício. O primeiro comando tenta por
+uns 5 minutos, até a rede subir. O programa precisa de internet: se o Windows não reconhecer
+a placa de rede, coloque o driver dela na pasta `$WinPEDriver$` do pendrive.
+
 ## Requisitos (para compilar)
 
 - Windows 10 1809+ ou Windows 11 (para rodar)
