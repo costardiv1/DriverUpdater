@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:DriverUpdater.App.Controls"
         xmlns:conv="clr-namespace:DriverUpdater.App.Converters"
-        Title="Driver Updater" Width="1080" Height="700" MinWidth="880" MinHeight="600"
+        Title="VCDU - Vinicode Driver Updater" Icon="Assets/vcdu.ico" Width="1080" Height="700" MinWidth="880" MinHeight="600"
         WindowStartupLocation="CenterScreen" Style="{StaticResource BaseWindow}">
     <WindowChrome.WindowChrome>
         <!-- A moldura de 1px mantém a sombra e os cantos arredondados do Windows 11 -->
@@ -36,7 +36,13 @@
         <!-- Menu lateral -->
         <Border Background="{StaticResource Panel}" Padding="16,20,16,20">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="Driver Updater" FontSize="16" FontWeight="SemiBold" Margin="12,0,0,28"/>
+                <StackPanel DockPanel.Dock="Top" Margin="10,0,0,24">
+                    <StackPanel Orientation="Horizontal">
+                        <Image Source="{StaticResource Logo}" Width="34" Height="34"/>
+                        <TextBlock Text="VCDU" FontSize="22" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="Vinicode Driver Updater" Style="{StaticResource Caption}" FontSize="12" Margin="2,6,0,0"/>
+                </StackPanel>
                 <TextBlock DockPanel.Dock="Bottom" Margin="12,12,12,0" Text="{Binding VersionText}" Style="{StaticResource Caption}"/>
                 <TextBlock DockPanel.Dock="Bottom" Margin="12,0" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource Amber}"
                            Text="Abra como administrador para poder instalar drivers."

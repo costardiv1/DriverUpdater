@@ -8,7 +8,7 @@ namespace DriverUpdater.Core.Silent;
 /// Tarefa agendada que continua o modo silencioso quando o Windows liga. Roda como SYSTEM, então não depende
 /// de login automático nem de aprovação do UAC.
 /// </summary>
-public sealed class ResumeTask(string name = "DriverUpdater - continuar")
+public sealed class ResumeTask(string name = "VCDU - continuar")
 {
     private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 

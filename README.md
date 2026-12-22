@@ -1,4 +1,6 @@
-# Driver Updater
+<img src="src/DriverUpdater.App/Assets/vcdu.svg" width="96" alt="Logo do VCDU">
+
+# VCDU - Vinicode Driver Updater
 
 Atualizador de drivers para Windows 10/11, feito em C# + WPF (.NET 8).
 Só usa fontes oficiais: os drivers vêm do **Windows Update** (assinados e validados pela Microsoft).
@@ -26,7 +28,7 @@ Só usa fontes oficiais: os drivers vêm do **Windows Update** (assinados e vali
 
 ## Download
 
-Baixe o **`DriverUpdater-<versão>.exe`** na página de [Releases](https://github.com/costardiv1/DriverUpdater/releases/latest) e execute.
+Baixe o **`VCDU-<versão>.exe`** na página de [Releases](https://github.com/costardiv1/DriverUpdater/releases/latest) e execute.
 É um arquivo único, com o .NET embutido: não precisa instalar nada.
 
 - O Windows vai pedir permissão de **administrador** (necessária para instalar drivers).
@@ -45,7 +47,7 @@ Cada push na `main` também gera o .exe como *artifact* na aba **Actions** (úti
 ## Modo silencioso
 
 ```
-DriverUpdater.exe /silent [/restart] [/nobackup] [/log arquivo]
+VCDU.exe /silent [/restart] [/nobackup] [/log arquivo]
 ```
 
 | Opção | O que faz |
@@ -63,14 +65,14 @@ pasta até o fim. As instalações desse modo ficam no registro, não na página
 
 ### No autounattend.xml (Windows 10 e 11)
 
-Copie o .exe para o PC durante a instalação (aqui, como `C:\Windows\Temp\DriverUpdater.exe`; o nome pode ser qualquer um).
+Copie o .exe para o PC durante a instalação (aqui, como `C:\Windows\Temp\VCDU.exe`; o nome pode ser qualquer um).
 Dentro do componente `Microsoft-Windows-Shell-Setup`, na fase `oobeSystem`, com uma conta de administrador:
 
 ```xml
 <FirstLogonCommands>
   <SynchronousCommand wcm:action="add">
     <Order>1</Order>
-    <CommandLine>C:\Windows\Temp\DriverUpdater.exe /silent /nobackup /restart /log C:\drivers.log</CommandLine>
+    <CommandLine>C:\Windows\Temp\VCDU.exe /silent /nobackup /restart /log C:\drivers.log</CommandLine>
   </SynchronousCommand>
 </FirstLogonCommands>
 ```
@@ -98,7 +100,7 @@ Gerar o executável único localmente (o mesmo comando que o GitHub Actions usa)
 ```powershell
 dotnet publish src/DriverUpdater.App -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
-# saída: publish/DriverUpdater.exe
+# saída: publish/VCDU.exe
 ```
 
 Testes (rodam em qualquer sistema):

@@ -17,7 +17,7 @@ public sealed class WindowsSilentSystem : ISilentSystem
     public Task<InstallerState> GetInstallerStateAsync() => _windowsUpdate.GetInstallerStateAsync();
 
     public Task<(bool Success, string Message)> CreateRestorePointAsync() =>
-        new RestorePointService().CreateAsync("DriverUpdater - antes de atualizar drivers");
+        new RestorePointService().CreateAsync("VCDU - antes de atualizar drivers");
 
     public Task<string> BackupAsync() => new BackupService().ExportAllAsync();
 
@@ -28,7 +28,7 @@ public sealed class WindowsSilentSystem : ISilentSystem
 
     public async Task RestartAsync()
     {
-        var (code, output) = await ResumeTask.RunAsync("shutdown.exe", "/r", "/t", "15", "/c", "Driver Updater: reiniciando para concluir os drivers.");
+        var (code, output) = await ResumeTask.RunAsync("shutdown.exe", "/r", "/t", "15", "/c", "VCDU: reiniciando para concluir os drivers.");
         if (code != 0) throw new InvalidOperationException($"shutdown falhou ({code}): {output.Trim()}");
     }
 

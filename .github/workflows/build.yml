@@ -61,12 +61,12 @@ jobs:
 
       - name: Nome com a versão
         shell: bash
-        run: mv publish/DriverUpdater.exe "publish/DriverUpdater-${{ steps.version.outputs.value }}.exe"
+        run: mv publish/VCDU.exe "publish/VCDU-${{ steps.version.outputs.value }}.exe"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DriverUpdater-${{ steps.version.outputs.value }}
-          path: publish/DriverUpdater-${{ steps.version.outputs.value }}.exe
+          name: VCDU-${{ steps.version.outputs.value }}
+          path: publish/VCDU-${{ steps.version.outputs.value }}.exe
 
       - name: Criar Release
         if: steps.version.outputs.tag != ''
@@ -76,10 +76,10 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         # --target cria a tag no commit compilado, caso ela ainda não exista.
         run: |
-          gh release create "$TAG" "publish/DriverUpdater-${TAG#v}.exe" \
+          gh release create "$TAG" "publish/VCDU-${TAG#v}.exe" \
             --target "$GITHUB_SHA" \
-            --title "Driver Updater $TAG" \
-            --notes "Baixe o **DriverUpdater-${TAG#v}.exe** abaixo e execute. Não precisa instalar o .NET.
+            --title "VCDU $TAG" \
+            --notes "Baixe o **VCDU-${TAG#v}.exe** abaixo e execute. Não precisa instalar o .NET.
 
           O Windows vai pedir permissão de administrador (necessária para instalar drivers).
           Como o .exe não tem assinatura digital, o SmartScreen pode mostrar \"O Windows protegeu o computador\": clique em **Mais informações → Executar assim mesmo**."

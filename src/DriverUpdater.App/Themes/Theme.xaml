@@ -29,6 +29,20 @@
     <Geometry x:Key="IconMax">M6.5,6.5 H17.5 V17.5 H6.5 Z</Geometry>
     <Geometry x:Key="IconClose">M6.5,6.5 L17.5,17.5 M17.5,6.5 L6.5,17.5</Geometry>
 
+    <!-- Logo: um V que também é um sinal de "ok", dentro de um chip (mesmo desenho de Assets/vcdu.svg) -->
+    <DrawingImage x:Key="Logo">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Geometry="M46,34 V42 A4,4 0 0 1 42,46 H22 A4,4 0 0 1 18,42 V22 A4,4 0 0 1 22,18 H33 M27,11 V18 M37,46 V53 M27,46 V53 M11,27 H18 M11,37 H18 M46,37 H53">
+                    <GeometryDrawing.Pen><Pen Brush="{StaticResource Mint}" Thickness="4.5" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M26,26 L33,37 L48,14">
+                    <GeometryDrawing.Pen><Pen Brush="{StaticResource Coral}" Thickness="6" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
     <Style x:Key="FocusRing">
         <Setter Property="Control.Template">
             <Setter.Value>

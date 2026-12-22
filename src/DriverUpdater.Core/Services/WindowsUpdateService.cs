@@ -10,7 +10,7 @@ namespace DriverUpdater.Core.Services;
 /// </summary>
 public sealed class WindowsUpdateService
 {
-    private const string ClientId = "DriverUpdater";
+    private const string ClientId = "VCDU";
     private const int ServerSelectionWindowsUpdate = 2; // ssWindowsUpdate (ignora WSUS da empresa)
 
     /// <summary>Busca drivers não instalados oferecidos pelo Windows Update. Pode levar alguns minutos.</summary>
@@ -201,7 +201,7 @@ public sealed class WindowsUpdateService
         try
         {
             return target.GetType().InvokeMember(method, System.Reflection.BindingFlags.InvokeMethod, null, target,
-                [new UnknownWrapper(callbacks), new UnknownWrapper(callbacks), "DriverUpdater"])!;
+                [new UnknownWrapper(callbacks), new UnknownWrapper(callbacks), ClientId])!;
         }
         catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
         {

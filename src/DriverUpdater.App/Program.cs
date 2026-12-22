@@ -11,7 +11,7 @@ public static class Program
     {
         if (args is ["/?" or "/help" or "-h" or "--help"])
         {
-            MessageBox.Show(SilentOptions.Usage, "Driver Updater");
+            MessageBox.Show(SilentOptions.Usage, "VCDU");
             return 0;
         }
         if (args.Length > 0) return SilentProgram.Run(args);

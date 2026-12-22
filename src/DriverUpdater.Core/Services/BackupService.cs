@@ -5,6 +5,7 @@ namespace DriverUpdater.Core.Services;
 /// <summary>Backup e restauração de drivers de terceiros usando o pnputil (nativo do Windows).</summary>
 public sealed class BackupService
 {
+    // As pastas de dados mantêm o nome antigo do programa, para backups e histórico já feitos continuarem aparecendo.
     public static string DefaultBackupRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DriverUpdater", "Backups");
 

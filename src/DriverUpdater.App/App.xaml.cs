@@ -15,7 +15,7 @@ public partial class App : Application
 
     private static void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        MessageBox.Show($"Erro inesperado:\n\n{e.Exception.Message}", "Driver Updater",
+        MessageBox.Show($"Erro inesperado:\n\n{e.Exception.Message}", "VCDU",
             MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }

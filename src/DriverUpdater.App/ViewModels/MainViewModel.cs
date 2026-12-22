@@ -160,7 +160,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (CreateSafetyNet)
             {
                 StatusText = "Criando ponto de restauração...";
-                var (ok, msg) = await _restorePoint.CreateAsync("DriverUpdater - antes de atualizar drivers", ct);
+                var (ok, msg) = await _restorePoint.CreateAsync("VCDU - antes de atualizar drivers", ct);
                 AddLog(msg);
 
                 StatusText = "Fazendo backup dos drivers atuais...";

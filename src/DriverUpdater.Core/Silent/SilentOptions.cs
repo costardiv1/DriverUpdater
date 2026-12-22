@@ -7,7 +7,7 @@ public sealed record SilentOptions
 
     public const string Usage =
         """
-        DriverUpdater.exe /silent [/restart] [/nobackup] [/log arquivo]
+        VCDU.exe /silent [/restart] [/nobackup] [/log arquivo]
 
         /silent    Procura e instala todos os drivers sem abrir janela
         /restart   Reinicia se algum driver pedir e continua depois (até 3 rodadas)
