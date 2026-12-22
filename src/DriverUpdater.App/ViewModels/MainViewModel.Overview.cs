@@ -1,3 +1,4 @@
+using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -15,6 +16,10 @@ public sealed partial class MainViewModel
     /// <summary>Já houve uma busca no Windows Update? Antes disso não dá para dizer que está tudo em dia.</summary>
     [ObservableProperty] private bool _hasSearched;
     [ObservableProperty] private DateTime? _lastScan;
+
+    /// <summary>Versão definida na publicação (-p:Version). O .NET acrescenta "+commit" no fim, que não interessa aqui.</summary>
+    public string VersionText { get; } = "v" +
+        (typeof(MainViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?");
 
     public int DriverCount => Drivers.Count;
     public int UpdateCount => Updates.Count;
