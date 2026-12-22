@@ -59,10 +59,15 @@ jobs:
           -p:Version=${{ steps.version.outputs.value }}
           -o publish
 
+      # Nome com a versão para baixar à mão; o nome fixo mantém o link usado no autounattend.xml.
+      - name: Nome com a versão
+        shell: bash
+        run: cp publish/DriverUpdater.exe "publish/DriverUpdater-${{ steps.version.outputs.value }}.exe"
+
       - uses: actions/upload-artifact@v4
         with:
           name: DriverUpdater-${{ steps.version.outputs.value }}
-          path: publish/DriverUpdater.exe
+          path: publish/DriverUpdater-${{ steps.version.outputs.value }}.exe
 
       - name: Criar Release
         if: steps.version.outputs.tag != ''
@@ -72,10 +77,11 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         # --target cria a tag no commit compilado, caso ela ainda não exista.
         run: |
-          gh release create "$TAG" publish/DriverUpdater.exe \
+          gh release create "$TAG" "publish/DriverUpdater-${TAG#v}.exe" publish/DriverUpdater.exe \
             --target "$GITHUB_SHA" \
             --title "Driver Updater $TAG" \
-            --notes "Baixe o **DriverUpdater.exe** abaixo e execute. Não precisa instalar o .NET.
+            --notes "Baixe o **DriverUpdater-${TAG#v}.exe** abaixo e execute. Não precisa instalar o .NET.
+          O DriverUpdater.exe é o mesmo programa, com nome fixo para instalação automática (autounattend.xml).
 
           O Windows vai pedir permissão de administrador (necessária para instalar drivers).
           Como o .exe não tem assinatura digital, o SmartScreen pode mostrar \"O Windows protegeu o computador\": clique em **Mais informações → Executar assim mesmo**."

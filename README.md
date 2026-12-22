@@ -26,8 +26,9 @@ Só usa fontes oficiais: os drivers vêm do **Windows Update** (assinados e vali
 
 ## Download
 
-Baixe o **`DriverUpdater.exe`** na página de [Releases](https://github.com/costardiv1/DriverUpdater/releases/latest) e execute.
+Baixe o **`DriverUpdater-<versão>.exe`** na página de [Releases](https://github.com/costardiv1/DriverUpdater/releases/latest) e execute.
 É um arquivo único, com o .NET embutido: não precisa instalar nada.
+O `DriverUpdater.exe`, sem versão, é o mesmo programa: o nome fixo serve para o link do `autounattend.xml`.
 
 - O Windows vai pedir permissão de **administrador** (necessária para instalar drivers).
 - Como o .exe não tem assinatura digital, o SmartScreen pode mostrar *"O Windows protegeu o computador"*:
